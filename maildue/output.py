@@ -33,10 +33,12 @@ def to_digest(ledger) -> str:
         lines.append("  (none)")
     for e in ledger.entries:
         mark = "⏰" if e.kind == "deadline" else "📅"
-        lines.append("%s %s  %s" % (mark, _when(e), e.title))
+        lines.append("%s %s  %s" % (mark, _when(e), _sanitize(e.title)))
         lines.append("     rule=%s confidence=%.2f source=%s %r"
                      % (e.rule, e.confidence, e.source.document,
                         e.source.excerpt))
+        if e.reasons:
+            lines.append("     flags=%s" % ", ".join(e.reasons))
         if e.merged_sources:
             lines.append("     (+%d duplicate source(s) merged)"
                          % len(e.merged_sources))
@@ -69,7 +71,18 @@ def to_digest(ledger) -> str:
     return "\n".join(lines) + "\n"
 
 
+import re as _re
+
+_CONTROL_RE = _re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+
+
+def _sanitize(text: str) -> str:
+    return _CONTROL_RE.sub("", text)
+
+
 def _ics_escape(text: str) -> str:
+    text = _sanitize(text)
     # Order matters: backslash first.  CR/LF can never inject a new
     # property because they are escaped here, not passed through.
     return (text.replace("\\", "\\\\").replace(";", "\\;")
@@ -104,9 +117,9 @@ def to_ics(ledger, dtstamp=None) -> str:
         if e.start is not None:
             lines.append("DTSTART:" + e.start.astimezone(timezone.utc)
                          .strftime("%Y%m%dT%H%M%SZ"))
-            end = e.end or (e.start + timedelta(hours=1))
-            lines.append("DTEND:" + end.astimezone(timezone.utc)
-                         .strftime("%Y%m%dT%H%M%SZ"))
+            if e.end is not None:  # never invent an end time
+                lines.append("DTEND:" + e.end.astimezone(timezone.utc)
+                             .strftime("%Y%m%dT%H%M%SZ"))
         else:
             lines.append("DTSTART;VALUE=DATE:"
                          + e.start_date.strftime("%Y%m%d"))

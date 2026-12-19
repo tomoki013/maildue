@@ -215,18 +215,18 @@ class TestTimesAndTimezones(unittest.TestCase):
 
     def test_dst_gap_nonexistent_time(self):
         # 2026-03-08 02:30 does not exist in America/New_York.
-        e = one("Call 2026-03-08 02:30 EST")
+        e = one("Call 2026-03-08 02:30 America/New_York")
         self.assertEqual(e.status, "needs_review")
         self.assertIn("nonexistent_local_time_dst_gap", e.reasons)
 
     def test_dst_fold_ambiguous_time(self):
         # 2026-11-01 01:30 happens twice in America/New_York.
-        e = one("Call 2026-11-01 01:30 EST")
+        e = one("Call 2026-11-01 01:30 America/New_York")
         self.assertEqual(e.status, "needs_review")
         self.assertIn("ambiguous_local_time_dst_fold", e.reasons)
 
     def test_dst_normal_time_confirmed(self):
-        e = one("Call 2026-07-01 12:00 EST")
+        e = one("Call 2026-07-01 12:00 America/New_York")
         self.assertEqual(e.status, "confirmed")
         self.assertEqual(e.start.utcoffset().total_seconds(), -4 * 3600)
 

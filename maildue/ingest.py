@@ -13,7 +13,8 @@ MAX_FILE_BYTES = 5_000_000
 MAX_MESSAGES = 1000
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_SCRIPT_RE = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+_SCRIPT_RE = re.compile(r"<(script|style)[^>]*>.*?(?:</\1>|$)",
+                        re.IGNORECASE | re.DOTALL)
 
 
 def _decode_header(value):
@@ -37,6 +38,11 @@ def _body_text(msg):
                 continue
             if ctype not in ("text/plain", "text/html"):
                 continue
+            try:
+                if part.get_content_disposition() == "attachment":
+                    continue
+            except Exception:
+                pass
             try:
                 payload = part.get_payload(decode=True)
             except Exception:
@@ -93,7 +99,8 @@ def split_mbox(raw: bytes):
     """Split an mbox into raw messages without trusting its structure."""
     if len(raw) > MAX_FILE_BYTES * 4:
         raw = raw[:MAX_FILE_BYTES * 4]
-    chunks = re.split(rb"(?m)^From [^\n]*\n", raw)
+    chunks = re.split(
+        rb"(?m)^From \S+ (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [^\n]*\n", raw)
     messages = [c for c in chunks if c.strip()]
     warnings = []
     if len(messages) > MAX_MESSAGES:

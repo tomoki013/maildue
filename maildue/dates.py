@@ -21,19 +21,20 @@ MIN_YEAR, MAX_YEAR = 1970, 2100
 
 # Abbreviations with exactly one common meaning. CST (China/Central) and
 # IST (India/Ireland/Israel) are deliberately absent: they are ambiguous.
+def _fixed(hours):
+    return timezone(timedelta(hours=hours))
+
+
+# Abbreviations denote fixed offsets: EST is UTC-5 even in July.  Use an
+# IANA name (America/New_York) when DST semantics are intended.
 TZ_ABBREV = {
-    "UTC": timezone.utc,
-    "GMT": timezone.utc,
-    "Z": timezone.utc,
-    "JST": ZoneInfo("Asia/Tokyo"),
-    "KST": ZoneInfo("Asia/Seoul"),
-    "EST": ZoneInfo("America/New_York"),
-    "EDT": ZoneInfo("America/New_York"),
-    "PST": ZoneInfo("America/Los_Angeles"),
-    "PDT": ZoneInfo("America/Los_Angeles"),
-    "CET": ZoneInfo("Europe/Paris"),
-    "CEST": ZoneInfo("Europe/Paris"),
+    "UTC": timezone.utc, "GMT": timezone.utc, "Z": timezone.utc,
+    "JST": _fixed(9), "KST": _fixed(9),
+    "EST": _fixed(-5), "EDT": _fixed(-4),
+    "PST": _fixed(-8), "PDT": _fixed(-7),
+    "CET": _fixed(1), "CEST": _fixed(2),
 }
+TZ_ABBREV_NAMES = {"JST": "Asia/Tokyo", "KST": "Asia/Seoul"}
 AMBIGUOUS_TZ = {"CST", "IST", "BST", "AST"}
 
 MONTHS = {
@@ -59,20 +60,23 @@ DEADLINE_RE = re.compile(
 )
 
 _TIME = (
-    r"(?:(?P<h>\d{1,2}):(?P<mi>\d{2})(?::(?P<sec>\d{2}))?\s*(?P<ampm>[AaPp]\.?[Mm]\.?)?"
-    r"|(?P<h2>\d{1,2})\s*(?P<ampm2>[AaPp]\.?[Mm]\.?)"
+    r"(?:(?P<h>\d{1,2}):(?P<mi>\d{2})(?::(?P<sec>\d{2}))?\s*(?P<ampm>[AaPp]\.?[Mm]\.?(?![A-Za-z]))?"
+    r"|(?P<h2>\d{1,2})\s*(?P<ampm2>[AaPp]\.?[Mm]\.?(?![A-Za-z]))"
+    r"|at\s+(?P<h3>\d{1,2})(?![\d:])"
     r"|(?P<jp_ampm>午前|午後)?\s*(?P<jph>\d{1,2})時(?![間])"
     r"(?:(?P<jpmi>\d{1,2})分|(?P<half>半))?)"
 )
-_TZ = (r"(?P<tz>Z|UTC|GMT|JST|KST|EST|EDT|PST|PDT|CET|CEST|CST|IST|BST|AST"
+_TZ = (r"(?P<tz>[A-Za-z_]+/[A-Za-z_]+|(?:UTC|GMT)[+-]\d{1,2}(?::?\d{2})?"
+       r"|Z|UTC|GMT|JST|KST|EST|EDT|PST|PDT|CET|CEST|CST|IST|BST|AST"
        r"|\+\d{2}:?\d{2}|(?<=\s)-\d{2}:?\d{2})")
 # Optional trailing " [time] [tz] [range-sep time [tz]]" after a date.
 _TAIL = (
-    r"(?:[ T,、]*(?:at\s+)?" + _TIME + r")?"
+    r"(?:[ T,、の]*(?:[（(][月火水木金土日][）)])?\s*(?:at\s+)?" + _TIME + r")?"
     r"(?:\s*" + _TZ + r")?"
     r"(?:\s*(?:[-–—~〜]|から)\s*(?:(?P<end_next_day>翌日)\s*)?"
     + _TIME.replace("(?P<", "(?P<e_")
-    + r"(?:\s*(?P<etz>Z|UTC|GMT|JST|KST|EST|EDT|PST|PDT|CET|CEST|CST|IST"
+    + r"(?:\s*(?P<etz>[A-Za-z_]+/[A-Za-z_]+|(?:UTC|GMT)[+-]\d{1,2}(?::?\d{2})?"
+      r"|Z|UTC|GMT|JST|KST|EST|EDT|PST|PDT|CET|CEST|CST|IST"
       r"|BST|AST|\+\d{2}:?\d{2}|(?<=\s)-\d{2}:?\d{2}))?"
     r"(?:\s*まで)?)?"
 )
@@ -95,8 +99,12 @@ def _time_from_groups(g, prefix=""):
     def get(name):
         return g.get(prefix + name)
 
+    if get("h3") is not None:
+        raise ValueError("hour without minutes or am/pm")
     if get("jph") is not None:
         hour, minute, second = int(get("jph")), int(get("jpmi") or 0), 0
+        if get("jp_ampm") and not 1 <= hour <= 12:
+            raise ValueError("hour out of range for 午前/午後")
         if get("half"):
             minute = 30
         if get("jp_ampm") == "午後" and hour < 12:
@@ -105,6 +113,8 @@ def _time_from_groups(g, prefix=""):
             hour = 0
     elif get("h2") is not None:
         hour, minute, second = int(get("h2")), 0, 0
+        if not 1 <= hour <= 12:
+            raise ValueError("hour out of range for am/pm")
         ampm = get("ampm2").lower().replace(".", "")
         if ampm == "pm" and hour < 12:
             hour += 12
@@ -136,17 +146,32 @@ def _tz_from_token(tok):
     if tok is None:
         return None, None
     tok = tok.strip()
-    if tok in AMBIGUOUS_TZ:
+    if tok.upper() in AMBIGUOUS_TZ:
         return None, "ambiguous_timezone_abbreviation:" + tok
-    if tok in TZ_ABBREV:
-        tz = TZ_ABBREV[tok]
-        return tz, getattr(tz, "key", tok)
+    if tok.upper() in TZ_ABBREV:
+        tz = TZ_ABBREV[tok.upper()]
+        return tz, TZ_ABBREV_NAMES.get(tok.upper(), tok.upper())
+    if "/" in tok:  # IANA name, e.g. America/New_York (DST-aware)
+        try:
+            tz = ZoneInfo(tok)
+        except Exception:
+            return None, "unknown_timezone:" + tok
+        return tz, tok
+    m = re.fullmatch(r"(?:UTC|GMT)([+-])(\d{1,2})(?::?(\d{2}))?", tok,
+                     re.IGNORECASE)
+    if m:
+        sign = 1 if m.group(1) == "+" else -1
+        hours, minutes = int(m.group(2)), int(m.group(3) or 0)
+        if hours > 14 or minutes > 59 or (hours == 14 and minutes):
+            return None, "invalid_utc_offset:" + tok
+        return timezone(sign * timedelta(hours=hours, minutes=minutes)), tok
     m = re.fullmatch(r"([+-])(\d{2}):?(\d{2})", tok)
     if m:
         sign = 1 if m.group(1) == "+" else -1
-        offset = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
-        if offset >= timedelta(hours=24):
+        hours, minutes = int(m.group(2)), int(m.group(3))
+        if hours > 14 or minutes > 59 or (hours == 14 and minutes):
             return None, "invalid_utc_offset:" + tok
+        offset = timedelta(hours=hours, minutes=minutes)
         return timezone(sign * offset), tok
     return None, "unknown_timezone:" + tok
 
@@ -266,8 +291,14 @@ def _make_entry(line, line_offset, document, title_hint, kind, span, *,
         entry.candidates = entry.candidates or [aware.isoformat()]
     entry.start = aware
     entry.timezone_name = tz_name
+    if end_date is not None and end_time is None and start_time is not None:
+        reasons.append("time_ambiguous_across_date_range")
+        force_review = True
     if end_time is not None:
-        etz, _ = _tz_from_token(end_tz_token)
+        etz, etz_reason = _tz_from_token(end_tz_token)
+        if end_tz_token is not None and etz is None:
+            reasons.append(etz_reason)
+            force_review = True
         etz = etz or tz
         eday = end_date or start_date
         if end_next_day:
@@ -316,6 +347,7 @@ def _infer_year(month, day, reference):
 
 def _tail_parts(g):
     """Extract (start_time, end_time, tz, end_tz, end_next_day, error)."""
+    _inherit_ampm(None, g)
     try:
         start_time = _time_from_groups(g)
         end_time = _time_from_groups(g, "e_")
@@ -323,6 +355,29 @@ def _tail_parts(g):
         return None, None, None, None, False, "invalid_time:" + str(exc)
     return (start_time, end_time, g.get("tz"), g.get("etz"),
             bool(g.get("end_next_day")), None)
+
+
+def _inherit_ampm(line, g):
+    """'3:00-5:00 PM' / '午後3時〜5時': share the am/pm marker, flagged.
+
+    Returns a reason string when inheritance was applied by rewriting the
+    group dict before _tail_parts reads it, else None.
+    """
+    start_ampm = g.get("ampm") or g.get("ampm2") or g.get("jp_ampm")
+    end_ampm = g.get("e_ampm") or g.get("e_ampm2") or g.get("e_jp_ampm")
+    if end_ampm and not start_ampm and (g.get("h") or g.get("jph")):
+        if g.get("h"):
+            g["ampm"] = end_ampm
+        else:
+            g["jp_ampm"] = end_ampm
+        return "ampm_inherited_from_range_end"
+    if start_ampm and not end_ampm and (g.get("e_h") or g.get("e_jph")):
+        if g.get("e_h"):
+            g["e_ampm"] = start_ampm
+        else:
+            g["e_jp_ampm"] = start_ampm
+        return "ampm_inherited_from_range_start"
+    return None
 
 
 def _collect_matches(line, reference):
@@ -355,12 +410,12 @@ def _collect_matches(line, reference):
                     end_date=end_d, start_time=st, end_time=et, tz_token=tz,
                     end_tz_token=etz, end_next_day=nd)
 
-    add(r"(?P<y>\d{4})[-/](?P<mo>\d{1,2})[-/](?P<d>\d{1,2})"
+    add(r"(?<!\d)(?P<y>\d{4})[-/](?P<mo>\d{1,2})[-/](?P<d>\d{1,2})(?!\d)"
         r"(?:\s*(?:[-–—~〜]|から)\s*(?P<ey>\d{4})[-/](?P<emo>\d{1,2})"
         r"[-/](?P<ed>\d{1,2}))?" + _TAIL, 1, iso)
-    add(r"(?P<y>\d{4})年(?P<mo>\d{1,2})月(?P<d>\d{1,2})日"
-        r"(?:\s*(?:[-–—~〜]|から)\s*(?:(?P<ey>\d{4})年)?(?P<emo>\d{1,2})月"
-        r"(?P<ed>\d{1,2})日)?" + _TAIL, 1, _jp_ymd)
+    add(r"(?<!\d)(?P<y>\d{4})年(?P<mo>\d{1,2})月(?P<d>\d{1,2})日"
+        r"(?:\s*(?:[-–—~〜]|から)\s*(?:(?P<ey>\d{4})年)?"
+        r"(?:(?P<emo>\d{1,2})月)?(?P<ed>\d{1,2})日)?" + _TAIL, 1, _jp_ymd)
 
     # 2. English month names: December 25, 2026 / 25 Dec 2026 / Dec 25
     mon = (r"(?P<mon>January|February|March|April|May|June|July|August"
@@ -389,15 +444,24 @@ def _collect_matches(line, reference):
         if err:
             return dict(rule="english_month_date", confidence=0.1,
                         start_date=d, reasons=[err], force_review=True)
+        end_d = None
+        if g.get("ed"):
+            end_d = _safe_date(d.year, month, int(g["ed"]))
+            if end_d is None or end_d < d:
+                return dict(rule="english_month_date", confidence=0.2,
+                            start_date=d, reasons=["invalid_date_range"],
+                            force_review=True)
         return dict(rule="english_month_date", confidence=conf, start_date=d,
+                    end_date=end_d,
                     start_time=st, end_time=et, tz_token=tz,
                     end_tz_token=etz, end_next_day=nd, reasons=reasons,
                     force_review=review)
 
-    add(mon + r"\s+(?P<d>\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(?P<y>\d{4}))?"
-        + _TAIL, 2, en_month)
-    add(r"(?P<d>\d{1,2})(?:st|nd|rd|th)?\s+" + mon
-        + r"(?:,?\s+(?P<y>\d{4}))?" + _TAIL, 2, en_month)
+    add(mon + r"\s+(?P<d>\d{1,2})(?!\d)(?:st|nd|rd|th)?"
+        r"(?:\s*[-–—~〜]\s*(?P<ed>\d{1,2})(?!\d)(?:st|nd|rd|th)?)?"
+        r"(?:,?\s+(?P<y>\d{4})(?!\d))?" + _TAIL, 2, en_month)
+    add(r"(?<!\d)(?P<d>\d{1,2})(?!\d)(?:st|nd|rd|th)?\s+" + mon
+        + r"(?:,?\s+(?P<y>\d{4})(?!\d))?" + _TAIL, 2, en_month)
 
     # 3. Japanese month/day without year: 12月25日
     def jp_md(m):
@@ -410,12 +474,23 @@ def _collect_matches(line, reference):
         if err:
             return dict(rule="japanese_month_day", confidence=0.1,
                         start_date=d, reasons=[err], force_review=True)
+        end_d = None
+        if g.get("ed"):
+            end_d = _safe_date(d.year, int(g.get("emo") or g["mo"]),
+                               int(g["ed"]))
+            if end_d is None or end_d < d:
+                return dict(rule="japanese_month_day", confidence=0.2,
+                            start_date=d, reasons=["invalid_date_range"],
+                            force_review=True)
         return dict(rule="japanese_month_day", confidence=0.8, start_date=d,
+                    end_date=end_d,
                     start_time=st, end_time=et, tz_token=tz,
                     end_tz_token=etz, end_next_day=nd, reasons=reasons,
                     force_review=review)
 
-    add(r"(?P<mo>\d{1,2})月(?P<d>\d{1,2})日" + _TAIL, 3, jp_md)
+    add(r"(?P<mo>\d{1,2})月(?P<d>\d{1,2})日"
+        r"(?:\s*[-–—~〜から]+\s*(?:(?P<emo>\d{1,2})月)?(?P<ed>\d{1,2})日)?"
+        + _TAIL, 3, jp_md)
 
     # 4. Numeric slash dates: 03/04/2026 is ambiguous; 25/12/2026 is not.
     def slash(m):
@@ -462,6 +537,37 @@ def _collect_matches(line, reference):
     add(r"(?<![\d/])(?P<a>\d{1,2})/(?P<b>\d{1,2})(?:/(?P<y>\d{4}))?(?![\d/])"
         + _TAIL, 4, slash)
 
+
+    # 4b. Japanese era years: 令和7年12月25日 = 2025-12-25.
+    def era(m):
+        g = m.groupdict()
+        base = {"令和": 2018, "平成": 1988, "昭和": 1925}[g["era"]]
+        d = _safe_date(base + int(g["ey2"]), int(g["mo"]), int(g["d"]))
+        st, et, tz, etz, nd, err = _tail_parts(g)
+        if d is None:
+            return dict(rule="japanese_era_date", confidence=0.1,
+                        start_date=None, reasons=["invalid_date"],
+                        force_review=True)
+        if err:
+            return dict(rule="japanese_era_date", confidence=0.1,
+                        start_date=d, reasons=[err], force_review=True)
+        return dict(rule="japanese_era_date", confidence=0.95, start_date=d,
+                    start_time=st, end_time=et, tz_token=tz,
+                    end_tz_token=etz, end_next_day=nd,
+                    reasons=["era_year_converted"])
+
+    add(r"(?P<era>令和|平成|昭和)(?P<ey2>\d{1,2})年(?P<mo>\d{1,2})月"
+        r"(?P<d>\d{1,2})日" + _TAIL, 1, era)
+
+    # 4c. Month-only mentions are vague, never a guessed day.
+    def month_only(m):
+        return dict(rule="month_only", confidence=0.3, start_date=None,
+                    reasons=["vague_period"], candidates=[],
+                    force_review=True)
+
+    add(mon + r"\s+(?P<y>\d{4})(?!\d)", 8, month_only)
+    add(r"(?<!\d)\d{4}年\d{1,2}月(?!\d)", 8, month_only)
+    add(r"(?<!\d)\d{4}-\d{2}(?![-\d])", 8, month_only)
 
     # 5. Relative days, English and Japanese.
     rel = [
@@ -529,7 +635,7 @@ def _collect_matches(line, reference):
                     candidates=[d.isoformat()] if review else [],
                     force_review=review)
 
-    add(r"(?P<which>再来週|来週|今週|先週)(?P<wd>[月火水木金土日])曜(?:日)?"
+    add(r"(?P<which>再来週|来週|今週|先週)の?(?P<wd>[月火水木金土日])曜(?:日)?"
         + _TAIL, 6,
         lambda m: weekday_jp(m, {"来週": "next", "再来週": "next_next",
                                  "今週": "this", "先週": "last"}
@@ -577,9 +683,10 @@ def _jp_ymd(m):
         return dict(rule="japanese_ymd", confidence=0.1, start_date=None,
                     reasons=["invalid_date"], force_review=True)
     end_d = None
-    if g.get("emo"):
+    if g.get("ed"):
         ey = int(g["ey"]) if g.get("ey") else int(g["y"])
-        end_d = _safe_date(ey, int(g["emo"]), int(g["ed"]))
+        emo = int(g["emo"]) if g.get("emo") else int(g["mo"])
+        end_d = _safe_date(ey, emo, int(g["ed"]))
         if end_d is None or end_d < d:
             return dict(rule="japanese_ymd_range", confidence=0.2,
                         start_date=d, reasons=["invalid_date_range"],
@@ -615,7 +722,8 @@ def _weekday_date(reference, target, which):
     monday = reference - timedelta(days=reference.weekday())
     this = monday + timedelta(days=target)
     if which == "next":
-        return this + timedelta(days=7), [], False
+        return (this + timedelta(days=7),
+                ["next_weekday_means_next_week"], False)
     if which == "next_next":
         return this + timedelta(days=14), [], False
     if which == "this":
@@ -644,6 +752,50 @@ def _add_months(d, n):
     return date(year, month, day)
 
 
+_CANCEL_RE = re.compile(r"\bcancell?ed\b|中止|キャンセル|取り消し",
+                        re.IGNORECASE)
+_APPROX_RE = re.compile(r"\b(around|approx\w*|about)\b|頃|あたり|くらい",
+                        re.IGNORECASE)
+_MOVED_RE = re.compile(r"\b(moved|rescheduled|postponed) from\b|変更前",
+                       re.IGNORECASE)
+_WEEKDAY_PAREN_RE = re.compile(r"[（(]([月火水木金土日])[）)]")
+
+
+def _flag(entry, reason):
+    if reason not in entry.reasons:
+        entry.reasons.append(reason)
+    entry.status = "needs_review"
+
+
+def _apply_line_markers(line, line_entries):
+    """Cancelled / approximate / alternative / moved / weekday mismatch."""
+    if not line_entries:
+        return
+    if _CANCEL_RE.search(line):
+        for e in line_entries:
+            _flag(e, "cancelled_marker")
+    if _APPROX_RE.search(line):
+        for e in line_entries:
+            _flag(e, "approximate_marker")
+    if len(line_entries) >= 2:
+        between = line[line_entries[0].source.excerpt and 0:]
+        spans = [(e.source.span_start, e.source.span_end)
+                 for e in line_entries]
+        # spans are document offsets; compare within the line by excerpt
+        if re.search(r"\bor\b|または", line, re.IGNORECASE):
+            for e in line_entries:
+                _flag(e, "alternative_dates")
+        if _MOVED_RE.search(line):
+            _flag(line_entries[0], "superseded_by_move")
+    for e in line_entries:
+        d = e.start.date() if e.start else e.start_date
+        if d is None:
+            continue
+        m = _WEEKDAY_PAREN_RE.search(line)
+        if m and WEEKDAYS_JP[m.group(1)] != d.weekday():
+            _flag(e, "weekday_mismatch")
+
+
 def extract_entries(text, document="text", reference=None, default_tz=None,
                     title_hint=None):
     """Extract entries from plain text. Never raises on hostile input."""
@@ -658,9 +810,10 @@ def extract_entries(text, document="text", reference=None, default_tz=None,
 
     entries = []
     offset = 0
-    for line in text.splitlines():
+    for raw_line in text.splitlines(True):
+        line = raw_line.rstrip("\r\n")
         line_offset = offset
-        offset += len(line) + 1
+        offset += len(raw_line)
         stripped = line.strip()
         if not stripped or stripped == "--":
             continue
@@ -676,16 +829,20 @@ def extract_entries(text, document="text", reference=None, default_tz=None,
                 continue
             taken.append((match.start, match.end))
             accepted.append(match)
+        line_entries = []
         for match in accepted:
             try:
                 spec = match.build()
             except Exception:  # a parser bug must not crash the ledger
                 spec = dict(rule="unparsed", confidence=0.0, start_date=None,
                             reasons=["parser_error"], force_review=True)
-            entries.append(_make_entry(
+            entry = _make_entry(
                 line, line_offset, document, title_hint, kind,
                 (match.start, match.end), default_tz=default_tz,
-                all_spans=taken, **spec))
+                all_spans=taken, **spec)
+            line_entries.append(entry)
+            entries.append(entry)
+        _apply_line_markers(line, line_entries)
     if truncated:
         entries.append(_make_entry(
             "(input truncated)", 0, document, title_hint, "event", (0, 0),

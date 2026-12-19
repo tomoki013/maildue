@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .dates import extract_entries
@@ -84,7 +84,7 @@ def run(argv=None, stdin_bytes=None) -> int:
         else:
             try:
                 with open(path, "rb") as fh:
-                    raw = fh.read()
+                    raw = fh.read(20_000_001)  # cap before loading more
             except OSError as exc:
                 print("maildue: cannot read %s: %s" % (path, exc),
                       file=sys.stderr)
@@ -94,14 +94,21 @@ def run(argv=None, stdin_bytes=None) -> int:
             warnings.extend("%s: %s" % (doc_name, w) for w in doc_warnings)
             entries.extend(extract_entries(
                 text, document=doc_name,
-                reference=reference or doc_ref or date.today(),
+                reference=reference or doc_ref or (
+                    datetime.now(default_tz).date() if default_tz
+                    else date.today()),
                 default_tz=default_tz))
 
-    ledger = build_ledger(entries, warnings=warnings)
+    ledger = build_ledger(entries, warnings=sorted(set(warnings)))
     rendered = FORMATS[args.format](ledger)
     if args.out:
-        with open(args.out, "w", encoding="utf-8", newline="") as fh:
-            fh.write(rendered)
+        try:
+            with open(args.out, "w", encoding="utf-8", newline="") as fh:
+                fh.write(rendered)
+        except OSError as exc:
+            print("maildue: cannot write %s: %s" % (args.out, exc),
+                  file=sys.stderr)
+            return 2
     else:
         sys.stdout.write(rendered)
     return 0

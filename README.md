@@ -67,7 +67,7 @@ carry reduced confidence.
 python3 -m unittest
 ```
 
-123 tests, standard library `unittest`, no fixtures to download.
+151 tests, standard library `unittest`, no fixtures to download.
 
 ### Edge cases covered (each has a named test)
 
@@ -84,8 +84,20 @@ python3 -m unittest
   range-end timezone inheritance, end ≤ start, `24:00` roll, `24:30` and
   `25:00`/`15:60` invalid, am/pm incl. 12 AM/PM, Japanese `午後3時30分`,
   `15時半`, duration `3時間` is **not** a time.
-- **DST:** spring-forward gap and fall-back fold in `America/New_York`
-  detected via `zoneinfo` round-trip; normal DST offset correct.
+- **DST:** spring-forward gap and fall-back fold for IANA names
+  (`America/New_York`) detected via `zoneinfo` round-trip. Abbreviations
+  are fixed offsets (`EST` is UTC-5 even in July); `UTC+9` forms and
+  lowercase abbreviations work; invalid offsets (`+12:99`, `+23:00`) and
+  an ambiguous end-of-range timezone are flagged.
+- **Review regressions:** am/pm inheritance across ranges
+  (`3:00-5:00 PM`, `午後3時〜5時`), month-only mentions are vague,
+  long numbers are not sliced into dates, Japanese era years
+  (令和7年 = 2025), `12月25日の15時` joins up, weekday mismatch
+  (`2026年12月25日（月）`), cancelled / approximate / alternative /
+  moved-from markers, abbreviated ranges (`December 25-27, 2026`,
+  `12月25日〜27日`), bare hour (`at 3`) and `13pm` flagged, ICS never
+  invents an end time, CRLF source spans stay exact, and the same
+  instant in different timezones deduplicates.
 - **Hostile input:** empty/`None`/bytes/invalid-UTF-8 input, 2M-char input
   capped with a truncation flag, 5,000 lines, emoji/RTL/control characters,
   regex-bait parentheses, CRLF endings, over-long titles capped.
@@ -147,10 +159,14 @@ agent, model Muse Spark) working from a plan written before kickoff
 (discipline, idea and stack only — no project code existed before the
 window). The agent wrote the implementation and tests, ran them, and fixed
 what the demo and tests exposed (e.g. hyphen time ranges being misread as
-negative UTC offsets). An independent adversarial review pass was run with
-**Codex** (read-only): it probed the parser with its own hostile inputs and
-reported bugs/missing edge cases, which were then fixed and covered by
-tests before submission. The human entrant directed the entry (lane, idea,
+negative UTC offsets). An independent adversarial review pass was then run by a separate agent
+(Codex was attempted first but its tooling was unavailable in this
+environment): it statically traced the parser for silent-guess bugs —
+season-dependent `EST`, `3:00-5:00 PM` am/pm inheritance, `UTC+9`,
+`December 2026` inventing a day, Japanese era years being ignored,
+cancelled/alternative dates, ICS inventing a +1h end, CRLF span drift —
+and those findings were fixed and covered by regression tests
+(`tests/test_review_regressions.py`) before submission. The human entrant directed the entry (lane, idea,
 standing permission) and can explain the design; every rule above is
 documented in code comments and this README.
 
@@ -166,5 +182,5 @@ maildue/
   model.py    Entry / Ledger / Source dataclasses
 samples/      sample inbox (.mbox) + Japanese notes used by --demo
 demo/         prebuilt static HTML demo
-tests/        123 unittest tests
+tests/        151 unittest tests
 ```

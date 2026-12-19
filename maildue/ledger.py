@@ -9,10 +9,12 @@ from .model import Ledger, _normalize_title
 
 
 def _identity(entry):
-    when = entry.start.isoformat() if entry.start else (
-        entry.start_date.isoformat() if entry.start_date else "")
-    end = entry.end.isoformat() if entry.end else (
-        entry.end_date.isoformat() if entry.end_date else "")
+    when = entry.start.astimezone(timezone.utc).isoformat() \
+        if entry.start else (
+            entry.start_date.isoformat() if entry.start_date else "")
+    end = entry.end.astimezone(timezone.utc).isoformat() \
+        if entry.end else (
+            entry.end_date.isoformat() if entry.end_date else "")
     return (_normalize_title(entry.title), entry.kind, when, end)
 
 

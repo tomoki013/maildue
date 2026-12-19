@@ -64,6 +64,8 @@ class Entry:
                 self.kind,
                 self.start.isoformat() if self.start else "",
                 self.start_date.isoformat() if self.start_date else "",
+                self.end.isoformat() if self.end else "",
+                self.end_date.isoformat() if self.end_date else "",
             ]
         )
         return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:24] + "@maildue"
