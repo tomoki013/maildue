@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maildue demo</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:960px;
+padding:0 1rem;line-height:1.5;color:#1a1a2e;background:#fafafa}
+h1{margin-bottom:.2rem}.sub{color:#555;margin-top:0}
+table{border-collapse:collapse;width:100%;margin:1rem 0;background:#fff}
+th,td{border:1px solid #ddd;padding:.5rem;text-align:left;vertical-align:top}
+th{background:#1a1a2e;color:#fff}.reason{color:#b00020}.cand{color:#555}
+code{background:#f0f0f5;padding:.1rem .3rem;border-radius:3px}
+.review{border-left:6px solid #b00020}.ok{border-left:6px solid #1b7f4d}
+</style></head><body>
+<h1>Maildue — never silently guess</h1>
+<p class="sub">Messy mail and notes in; an evidence-backed ledger out.
+Ambiguous items are separated for review instead of being guessed.
+Generated from the bundled sample inbox; no API key, no network.</p>
+<h2>Confirmed (12)</h2>
+<table class="ok"><tr><th>When</th><th>Title</th><th>Kind</th>
+<th>Conf.</th><th>Evidence (source span)</th></tr>
+<tr><td>2026-12-20 09:00 JST</td><td>健康診断</td><td>event</td><td>0.82</td><td><code>明日 午前9時</code><br><small>notes.txt</small></td></tr>
+<tr><td>2026-12-22 17:00 JST – 00:00 JST</td><td>Your night shift is confirmed</td><td>event</td><td>0.97</td><td><code>2026-12-22 17:00-24:00 JST</code><br><small>inbox.mbox#1</small></td></tr>
+<tr><td>2026-12-24 10:00 JST – 11:00 JST</td><td>Dentist appointment</td><td>event</td><td>0.97</td><td><code>2026-12-24 10:00-11:00 JST</code><br><small>inbox.mbox#6</small></td></tr>
+<tr><td>2026-12-24 10:30 JST – 11:30 JST</td><td>Team lunch</td><td>event</td><td>0.97</td><td><code>2026-12-24 10:30-11:30 JST</code><br><small>inbox.mbox#6</small></td></tr>
+<tr><td>2026-12-25 15:00 JST</td><td>the design review</td><td>event</td><td>0.82</td><td><code>next Friday 15:00</code><br><small>inbox.mbox#4</small></td></tr>
+<tr><td>2026-12-25 15:00 JST – 16:00 JST</td><td>設計レビュー</td><td>event</td><td>0.88</td><td><code>来週金曜 15:00-16:00 JST</code><br><small>notes.txt</small></td></tr>
+<tr><td>2026-12-25 23:59 JST</td><td>レポート提出</td><td>deadline</td><td>0.80</td><td><code>12月25日 23:59 JST</code><br><small>notes.txt</small></td></tr>
+<tr><td>2026-12-26 19:00 JST</td><td>忘年会</td><td>event</td><td>0.80</td><td><code>12月26日 19時</code><br><small>notes.txt</small></td></tr>
+<tr><td>2026-12-28 (all day)</td><td>Your card payment</td><td>deadline</td><td>0.95</td><td><code>December 28, 2026</code><br><small>inbox.mbox#2</small></td></tr>
+<tr><td>2026-12-28 (all day)</td><td>家賃の振込</td><td>deadline</td><td>0.95</td><td><code>2026年12月28日</code><br><small>notes.txt</small></td></tr>
+<tr><td>2027-01-15 11:05 JST</td><td>Flight NH105 departs and arrives</td><td>event</td><td>0.97</td><td><code>2027-01-15 11:05 JST</code><br><small>inbox.mbox#3</small></td></tr>
+<tr><td>2027-01-15 07:40 PST</td><td>Flight NH105 departs and arrives</td><td>event</td><td>0.97</td><td><code>2027-01-15 07:40 PST</code><br><small>inbox.mbox#3</small></td></tr></table>
+<h2>Needs review (4) — not guessed</h2>
+<table class="review"><tr><th>When</th><th>Title</th><th>Kind</th>
+<th>Conf.</th><th>Evidence (source span)</th></tr>
+<tr><td>(no exact date)</td><td>Let&#x27;s meet on to plan the roadmap<br><span class=reason>ambiguous_day_month_order</span><br><span class=cand>candidates: 2027-03-04, 2027-04-03</span></td><td>event</td><td>0.40</td><td><code>03/04/2027</code><br><small>inbox.mbox#4</small></td></tr>
+<tr><td>(no exact date)</td><td>the offsite is sometime<br><span class=reason>vague_period</span><br><span class=cand>candidates: 2026-12-26</span></td><td>event</td><td>0.35</td><td><code>next week</code><br><small>inbox.mbox#4</small></td></tr>
+<tr><td>(no exact date)</td><td>あたり旅行に行きたい<br><span class=reason>vague_period</span><br><span class=cand>candidates: 2027-01-01</span></td><td>event</td><td>0.35</td><td><code>来月</code><br><small>notes.txt</small></td></tr>
+<tr><td>2026-12-25 (all day)</td><td>打ち合わせ（要調整<br><span class=reason>bare_weekday_ambiguous</span><br><span class=cand>candidates: 2026-12-25</span></td><td>event</td><td>0.45</td><td><code>金曜日</code><br><small>notes.txt</small></td></tr></table>
+<h2>Conflicts</h2><ul><li>⚠ Dentist appointment overlaps Team lunch</li></ul>
+<p><small>Precision lane · Code Olympics Winter Championship 2026 ·
+Python 3 standard library only · tests: <code>python3 -m unittest</code></small></p>
+</body></html>
