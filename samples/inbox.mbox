@@ -1,0 +1,55 @@
+From ops@example.com Fri Dec 18 09:00:00 2026
+From: Shift Ops <ops@example.com>
+Subject: Night shift confirmed
+Date: Fri, 18 Dec 2026 09:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Hi,
+Your night shift is confirmed: 2026-12-22 17:00-24:00 JST.
+Please arrive 15 minutes early.
+Thanks!
+
+From billing@example.com Fri Dec 18 10:00:00 2026
+From: Billing <billing@example.com>
+Subject: Card payment deadline
+Date: Fri, 18 Dec 2026 10:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Your card payment is due by December 28, 2026.
+The amount will be debited automatically.
+
+From airline@example.com Fri Dec 18 11:00:00 2026
+From: Airline <airline@example.com>
+Subject: Flight NH105 itinerary
+Date: Fri, 18 Dec 2026 11:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Flight NH105 departs 2027-01-15 11:05 JST and arrives 2027-01-15 07:40 PST.
+Check in online before departure.
+
+From manager@example.com Fri Dec 18 12:00:00 2026
+From: Manager <manager@example.com>
+Subject: Planning meeting
+Date: Fri, 18 Dec 2026 12:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Let's meet on 03/04/2027 to plan the roadmap.
+Also, the design review is next Friday 15:00.
+And the offsite is sometime next week.
+
+From ops@example.com Fri Dec 18 13:00:00 2026
+From: Shift Ops <ops@example.com>
+Subject: Night shift confirmed (resend)
+Date: Fri, 18 Dec 2026 13:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Resending: your night shift is confirmed: 2026-12-22 17:00-24:00 JST.
+
+From calendar@example.com Fri Dec 18 14:00:00 2026
+From: Calendar <calendar@example.com>
+Subject: Two invitations
+Date: Fri, 18 Dec 2026 14:00:00 +0900
+Content-Type: text/plain; charset=utf-8
+
+Dentist appointment 2026-12-24 10:00-11:00 JST.
+Team lunch 2026-12-24 10:30-11:30 JST.
