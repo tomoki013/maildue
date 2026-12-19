@@ -192,7 +192,7 @@ def _clean_title(line, span, title_hint, all_spans=None):
         if cleaned == text:
             break
         text = cleaned
-    if len(text) < 2:
+    if not text:
         text = (title_hint or "Untitled").strip()
     return text[:200]
 
